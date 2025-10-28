@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>桦尺蛾的演化：捕食者之眼</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            text-align: center;
+            background-color: #f4f4f4;
+            margin: 0;
+            padding: 20px;
+        }
+        #game-container {
+            width: 80%;
+            max-width: 900px;
+            margin: 0 auto;
+            border: 3px solid #333;
+            padding: 10px;
+            background-color: white;
+            position: relative;
+            min-height: 400px;
+        }
+        #game-area {
+            position: relative;
+            width: 100%;
+            height: 400px; /* 游戏区域高度 */
+            overflow: hidden;
+            border: 1px dashed #aaa;
+            margin-bottom: 15px;
+        }
+        .moth {
+            position: absolute;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: opacity 0.5s; /* 用于隐藏/显示效果 */
+        }
+        .light {
+            background-color: #ddd; /* 浅色桦尺蛾 */
+            border: 1px solid #999;
+        }
+        .dark {
+            background-color: #333; /* 深色桦尺蛾 */
+            border: 1px solid #000;
+        }
+
+        /* 时代背景颜色变化 */
+        .pre-industrial {
+            background-color: #e0d6c0; /* 浅色背景 */
+        }
+        .post-industrial {
+            background-color: #5c4033; /* 深色背景 */
+        }
+
+        .stats {
+            margin-bottom: 15px;
+            padding: 10px;
+            border: 1px solid #ccc;
+        }
+        #timer-bar {
+            height: 20px;
+            background-color: #f00;
+            width: 100%;
+            margin-top: 10px;
+        }
+        #timer-fill {
+            height: 100%;
+            background-color: #0f0;
+            width: 100%;
+            transition: width 0.1s linear;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>桦尺蛾的演化：捕食者之眼</h1>
+
+    <div class="stats">
+        <p><strong>时代:</strong> <span id="era-display">工业革命前</span></p>
+        <p><strong>剩余时间:</strong> <span id="time-left">30</span> 秒</p>
+        <p><strong>捕食目标数量 (本轮):</strong> <span id="score">0</span> / <span id="target-score">15</span></p>
+        <p><strong>种群信息:</strong> 浅色蛾: <span id="light-count">0</span> | 深色蛾: <span id="dark-count">0</span></p>
+        <div id="timer-bar"><div id="timer-fill"></div></div>
+    </div>
+
+    <div id="game-container">
+        <div id="game-area" class="pre-industrial">
+            </div>
+    </div>
+
+    <button id="start-button">开始游戏/切换时代</button>
+
+    <script>
+        const GAME_AREA = document.getElementById('game-area');
+        const ERA_DISPLAY = document.getElementById('era-display');
+        const TIME_LEFT_SPAN = document.getElementById('time-left');
+        const SCORE_SPAN = document.getElementById('score');
+        const TARGET_SCORE_SPAN = document.getElementById('target-score');
+        const LIGHT_COUNT_SPAN = document.getElementById('light-count');
+        const DARK_COUNT_SPAN = document.getElementById('dark-count');
+        const TIMER_FILL = document.getElementById('timer-fill');
+        const START_BUTTON = document.getElementById('start-button');
+
+        // 游戏参数
+        let isGameActive = false;
+        let timeLeft = 30;
+        let score = 0;
+        let targetScore = 15;
+        let era = 'pre-industrial'; // 'pre-industrial' or 'post-industrial'
+        let timerInterval;
+        let mothGenerationInterval;
+        const MAX_MOTHS = 20; // 屏幕上最多容纳的桦尺蛾数量
+
+        // 种群基因频率 (初始值，可调整)
+        let population = {
+            light: 50, // 浅色蛾数量
+            dark: 50   // 深色蛾数量
+        };
+
+        // --- 核心游戏逻辑 ---
+
+        function startGame() {
+            if (isGameActive) return;
+            isGameActive = true;
+            score = 0;
+            timeLeft = 30;
+            updateDisplay();
+            GAME_AREA.innerHTML = ''; // 清空旧蛾子
+            GAME_AREA.className = era === 'pre-industrial' ? 'pre-industrial' : 'post-industrial';
+
+            // 刷新种群（模拟自然繁殖，根据当前频率调整下一批次）
+            reproducePopulation();
+            generateMoths();
+
+            // 开始计时器
+            timerInterval = setInterval(updateTimer, 1000);
+            // 开始生成蛾子
+            mothGenerationInterval = setInterval(generateMoths, 1500);
+            
+            START_BUTTON.disabled = true;
+            START_BUTTON.textContent = "游戏中...";
+        }
+
+        function updateTimer() {
+            timeLeft--;
+            TIMER_FILL.style.width = `${(timeLeft / 30) * 100}%`;
+            updateDisplay();
+
+            if (timeLeft <= 0) {
+                endRound();
+            }
+        }
+
+        function updateDisplay() {
+            TIME_LEFT_SPAN.textContent = timeLeft;
+            SCORE_SPAN.textContent = score;
+            LIGHT_COUNT_SPAN.textContent = population.light;
+            DARK_COUNT_SPAN.textContent = population.dark;
+        }
+
+        function reproducePopulation() {
+            // 模拟繁殖和下一代基因频率
+            const total = population.light + population.dark;
+            if (total === 0) { // 防止除以零
+                population.light = 50;
+                population.dark = 50;
+                return;
+            }
+            
+            const currentLightFreq = population.light / total;
+            const currentDarkFreq = population.dark / total;
+
+            // 简化模拟：下一代数量基于本轮存活下来的蛾子数量比例进行调整
+            const survivorsLight = Math.max(0, population.light - Math.floor(score * (era === 'pre-industrial' ? 0.8 : 0.2)));
+            const survivorsDark = Math.max(0, population.dark - Math.floor(score * (era === 'pre-industrial' ? 0.2 : 0.8)));
+            
+            const nextTotal = survivorsLight + survivorsDark;
+
+            if (nextTotal === 0) {
+                // 如果所有蛾子都被吃光，重置到一个小的随机数
+                population.light = Math.floor(Math.random() * 10) + 5;
+                population.dark = Math.floor(Math.random() * 10) + 5;
+            } else {
+                // 简单线性继承模型 (实际更复杂，但此处用于演示)
+                population.light = Math.floor(survivorsLight * 0.8 + (Math.random() * 0.4 - 0.2)); // 略微变动
+                population.dark = Math.floor(survivorsDark * 0.8 + (Math.random() * 0.4 - 0.2));
+            }
+
+            // 确保总数接近初始的蛾子总数，并保持在合理范围内
+            const newTotal = population.light + population.dark;
+            if (newTotal < 50) {
+                population.light += 10;
+                population.dark += 10;
+            } else if (newTotal > 150) {
+                population.light = Math.floor(population.light / 2);
+                population.dark = Math.floor(population.dark / 2);
+            }
+
+            population.light = Math.max(1, population.light);
+            population.dark = Math.max(1, population.dark);
+        }
+
+
+        function generateMoths() {
+            if (!isGameActive) return;
+            
+            const currentMoths = GAME_AREA.querySelectorAll('.moth');
+            if (currentMoths.length >= MAX_MOTHS) return; // 避免生成过多导致卡顿
+
+            const totalPool = population.light + population.dark;
+            if (totalPool === 0) return;
+
+            const currentLightCount = currentMoths.filter(m => m.classList.contains('light')).length;
+            const currentDarkCount = currentMoths.filter(m => m.classList.contains('dark')).length;
+
+            // 仅生成当前“存活”数量中还未在屏幕上显示的蛾子
+            const desiredLight = Math.round(MAX_MOTHS * (population.light / totalPool));
+            const desiredDark = MAX_MOTHS - desiredLight;
+
+            let mothsToGenerate = desiredLight - currentLightCount;
+            if (mothsToGenerate > 0) {
+                for (let i = 0; i < mothsToGenerate; i++) {
+                    createMoth('light');
+                }
+            }
+
+            mothsToGenerate = desiredDark - currentDarkCount;
+            if (mothsToGenerate > 0) {
+                for (let i = 0; i < mothsToGenerate; i++) {
+                    createMoth('dark');
+                }
+            }
+        }
+
+        function createMoth(type) {
+            const moth = document.createElement('div');
+            moth.classList.add('moth', type);
+            moth.dataset.type = type; // 存储类型信息
+
+            // 随机位置
+            const maxX = GAME_AREA.clientWidth - 30;
+            const maxY = GAME_AREA.clientHeight - 30;
+            const x = Math.random() * maxX;
+            const y = Math.random() * maxY;
+
+            moth.style.left = `${x}px`;
+            moth.style.top = `${y}px`;
+            
+            // 设置可见性/目标性（**核心选择机制**）
+            if (era === 'pre-industrial') {
+                // 工业前：深色易见，设为可见
+                if (type === 'dark') {
+                    moth.style.opacity = 1;
+                } else {
+                    // 浅色难见，设为半透明
+                    moth.style.opacity = 0.3; 
+                }
+            } else { // post-industrial
+                // 工业后：浅色易见，设为可见
+                if (type === 'light') {
+                    moth.style.opacity = 1;
+                } else {
+                    // 深色难见，设为半透明
+                    moth.style.opacity = 0.3;
+                }
+            }
+
+            moth.addEventListener('click', function() {
+                handleMothClick(this);
+            });
+
+            GAME_AREA.appendChild(moth);
+        }
+
+        function handleMothClick(mothElement) {
+            if (!isGameActive) return;
+
+            const type = mothElement.dataset.type;
+            let isTarget = false;
+
+            if (era === 'pre-industrial' && type === 'dark') {
+                isTarget = true;
+            } else if (era === 'post-industrial' && type === 'light') {
+                isTarget = true;
+            }
+
+            if (isTarget) {
+                score++;
+                // 捕食成功：更新种群信息（模拟被捕食）
+                if (type === 'light') population.light--;
+                if (type === 'dark') population.dark--;
+                
+                mothElement.style.opacity = 0; // 视觉上移除
+                mothElement.style.transition = 'opacity 0.3s';
+                setTimeout(() => mothElement.remove(), 300);
+                
+                if (score >= targetScore) {
+                    endRound(true); // 成功完成捕食目标
+                }
+            } else {
+                // 捕食错误（吃掉了伪装好的蛾子）：惩罚（这里可以简化为不加分，或扣分）
+                // 简化处理：不加分，但会影响下一轮的种群模拟
+                // 捕食错误，但为了简化，不立即移除，只加分逻辑不触发
+            }
+            updateDisplay();
+        }
+
+        function endRound(isWin = false) {
+            clearInterval(timerInterval);
+            clearInterval(mothGenerationInterval);
+            isGameActive = false;
+            START_BUTTON.disabled = false;
+
+            let message = "";
+            if (isWin) {
+                message = `第 ${currentRound + 1} 轮完成！您成功捕食了 ${targetScore} 只目标蛾子。`;
+            } else {
+                message = `时间到！您只捕食了 ${score} 只目标蛾子。`;
+            }
+            
+            // 总结和切换
+            message += `\n--- 种群变化总结 ---`;
+            
+            if (era === 'pre-industrial') {
+                message += `\n工业革命前：深色蛾子被大量捕食。`;
+                message += `\n下一代：深色基因频率将**降低**，浅色基因频率将**增加**。`;
+                era = 'post-industrial';
+                ERA_DISPLAY.textContent = "工业革命后";
+                START_BUTTON.textContent = "开始下一轮 (工业革命后)";
+            } else {
+                message += `\n工业革命后：浅色蛾子被大量捕食。`;
+                message += `\n下一代：浅色基因频率将**降低**，深色基因频率将**增加**。`;
+                message += "\n\n**游戏结束！请查看种群变化趋势。**";
+                ERA_DISPLAY.textContent = "已完成";
+                START_BUTTON.textContent = "重新开始游戏";
+                // 最后一轮结束，重置时代
+                era = 'pre-industrial'; 
+            }
+
+            alert(message);
+            
+            // 重置游戏区域和按钮状态，准备下一轮
+            GAME_AREA.innerHTML = '';
+            startGame = originalStartGame; // 恢复为原始的开始函数
+            START_BUTTON.textContent = "重新开始游戏";
+        }
+        
+        // --- 初始化和切换 ---
+        
+        let currentRound = 0;
+        const originalStartGame = startGame;
+
+        START_BUTTON.addEventListener('click', () => {
+            if (!isGameActive) {
+                // 切换或首次开始
+                if (ERA_DISPLAY.textContent === "已完成" || START_BUTTON.textContent === "重新开始游戏") {
+                    population = { light: 50, dark: 50 }; // 重置种群
+                    currentRound = 0;
+                } else {
+                    currentRound++;
+                }
+                startGame();
+            }
+        });
+
+        // 首次加载时，设置初始状态
+        function initialize() {
+            updateDisplay();
+            ERA_DISPLAY.textContent = "工业革命前";
+            TARGET_SCORE_SPAN.textContent = targetScore;
+        }
+
+        initialize();
+    </script>
+</body>
+</html>
